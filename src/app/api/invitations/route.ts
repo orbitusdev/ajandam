@@ -39,7 +39,7 @@ function isInvitationInput(value: unknown): value is InvitationInput {
 }
 
 export async function POST(request: NextRequest) {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  const siteUrl = process.env.SITE_URL;
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     trustedOrigin = new URL(siteUrl).origin;
   } catch {
     return NextResponse.json(
-      { error: "NEXT_PUBLIC_SITE_URL geçerli bir URL olmalı." },
+      { error: "SITE_URL geçerli bir URL olmalı." },
       { status: 500 },
     );
   }

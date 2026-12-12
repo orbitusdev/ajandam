@@ -73,7 +73,7 @@ function hasTrustedOrigin(request: NextRequest) {
 }
 
 function getSiteOrigin() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  const siteUrl = process.env.SITE_URL;
   if (!siteUrl) return null;
 
   try {
@@ -86,7 +86,7 @@ function getSiteOrigin() {
 export async function GET() {
   const siteOrigin = getSiteOrigin();
   if (!siteOrigin) {
-    return jsonResponse({ error: "NEXT_PUBLIC_SITE_URL geçerli bir URL olmalı." }, 500);
+    return jsonResponse({ error: "SITE_URL geçerli bir URL olmalı." }, 500);
   }
 
   const manager = await getManager();
@@ -137,7 +137,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const siteOrigin = getSiteOrigin();
   if (!siteOrigin) {
-    return jsonResponse({ error: "NEXT_PUBLIC_SITE_URL geçerli bir URL olmalı." }, 500);
+    return jsonResponse({ error: "SITE_URL geçerli bir URL olmalı." }, 500);
   }
   if (!hasTrustedOrigin(request)) {
     return jsonResponse({ error: "İstek kaynağı doğrulanamadı." }, 403);
@@ -192,7 +192,7 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!getSiteOrigin()) {
-    return jsonResponse({ error: "NEXT_PUBLIC_SITE_URL geçerli bir URL olmalı." }, 500);
+    return jsonResponse({ error: "SITE_URL geçerli bir URL olmalı." }, 500);
   }
   if (!hasTrustedOrigin(request)) {
     return jsonResponse({ error: "İstek kaynağı doğrulanamadı." }, 403);
