@@ -98,7 +98,14 @@ export default function LoginPage() {
           <p className="auth-switch">Hesabın yok mu? Takvim yöneticinden davet iste.</p>
         )}
       </section>
-      <p className="auth-caption">Programlarını kolayca planla.</p>
+      <a
+        className="auth-caption"
+        href="https://orbitus.dev"
+        target="_blank"
+        rel="noreferrer"
+      >
+        Orbitus.dev tarafından geliştirildi
+      </a>
     </main>
   );
 }

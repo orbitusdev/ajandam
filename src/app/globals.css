@@ -1919,6 +1919,7 @@
 }
 
 .auth-brand {
+  align-self: center;
   margin-bottom: 28px;
 }
 
@@ -2040,6 +2041,11 @@
   margin: 18px 0 0;
   color: #a2a5b3;
   font-size: 10px;
+  text-decoration: none;
+}
+
+.auth-caption:hover {
+  color: #6975e0;
 }
 
 @media (max-width: 1150px) {
