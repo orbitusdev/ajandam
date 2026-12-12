@@ -88,7 +88,7 @@ create table if not exists public.programs (
   start_time time not null,
   end_time time not null,
   related_person text check (related_person is null or char_length(related_person) <= 120),
-  label_id uuid,
+  label_ids uuid[] not null default '{}',
   created_by uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -96,9 +96,93 @@ create table if not exists public.programs (
 );
 
 alter table public.programs
-  add column if not exists label_id uuid,
+  add column if not exists label_ids uuid[] not null default '{}',
   add column if not exists created_by uuid references auth.users (id) on delete set null,
   add column if not exists updated_at timestamptz not null default now();
+
+do $$
+begin
+  if exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'programs'
+      and column_name = 'label_id'
+  ) then
+    execute $migration$
+      update public.programs
+      set label_ids = case
+        when label_id = any(label_ids) then label_ids
+        else array_append(label_ids, label_id)
+      end
+      where label_id is not null
+    $migration$;
+  end if;
+end;
+$$;
+
+alter table public.programs
+  drop constraint if exists programs_team_label_fkey,
+  drop column if exists label_id;
+
+create or replace function public.validate_program_label_ids()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.label_ids := coalesce(new.label_ids, '{}'::uuid[]);
+
+  if exists (
+    select 1
+    from unnest(new.label_ids) as selected(label_id)
+    group by selected.label_id
+    having count(*) > 1
+  ) then
+    raise exception 'Program labels must be unique.';
+  end if;
+
+  if exists (
+    select 1
+    from unnest(new.label_ids) as selected(label_id)
+    where not exists (
+      select 1
+      from public.program_labels as label
+      where label.id = selected.label_id
+        and label.team_id = new.team_id
+    )
+  ) then
+    raise exception 'Program labels must belong to the same team.';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists validate_program_label_ids_before_write on public.programs;
+create trigger validate_program_label_ids_before_write
+  before insert or update on public.programs
+  for each row execute procedure public.validate_program_label_ids();
+
+create or replace function public.remove_deleted_program_label()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.programs
+  set label_ids = array_remove(label_ids, old.id)
+  where team_id = old.team_id
+    and old.id = any(label_ids);
+  return old;
+end;
+$$;
+
+drop trigger if exists remove_deleted_program_label_after_delete on public.program_labels;
+create trigger remove_deleted_program_label_after_delete
+  after delete on public.program_labels
+  for each row execute procedure public.remove_deleted_program_label();
 
 create table if not exists public.team_calendar_feeds (
   team_id uuid primary key references public.teams (id) on delete cascade,
@@ -114,23 +198,6 @@ create table if not exists public.team_calendar_feeds (
 );
 
 alter table public.team_calendar_feeds enable row level security;
-
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_constraint
-    where conname = 'programs_team_label_fkey'
-      and conrelid = 'public.programs'::regclass
-  ) then
-    alter table public.programs
-      add constraint programs_team_label_fkey
-      foreign key (team_id, label_id)
-      references public.program_labels (team_id, id)
-      on delete set null (label_id);
-  end if;
-end;
-$$;
 
 create index if not exists programs_team_date_start_idx
   on public.programs (team_id, program_date, start_time);

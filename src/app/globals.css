@@ -1675,11 +1675,15 @@
   margin-top: 4px;
 }
 
-.modal-actions > button:first-child {
-  height: 35px;
+.modal-actions > button {
+  height: 44px !important;
+  padding-inline: 16px;
+  font-size: 14px;
+}
+
+.modal-actions > button:not(.primary-action):not(.delete-program) {
   border-color: #e5e6ed;
   color: #65687b;
-  font-size: 11px;
 }
 
 .selected-person {
@@ -1776,6 +1780,16 @@
   padding: 12px;
   border: 1px solid #eaebf1;
   border-radius: 8px;
+}
+
+.program-label-options {
+  max-height: 190px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow-y: auto;
+}
+
+.program-label-options legend {
+  grid-column: 1 / -1;
 }
 
 .permission-options legend {

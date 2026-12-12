@@ -56,7 +56,7 @@ export async function GET(
       admin
         .from("programs")
         .select(
-          "id, title, program_date, start_time, end_time, related_person, label_id, updated_at",
+          "id, title, program_date, start_time, end_time, related_person, label_ids, updated_at",
         )
         .eq("team_id", feed.team_id)
         .order("program_date")
@@ -76,13 +76,24 @@ export async function GET(
   }
 
   const labelsById = new Map((labels ?? []).map((label) => [label.id, label.name]));
-  const feedPrograms: CalendarFeedProgram[] = (programs ?? []).map((program) => ({
-    ...program,
-    program_date: String(program.program_date).slice(0, 10),
-    start_time: String(program.start_time),
-    end_time: String(program.end_time),
-    label_name: program.label_id ? labelsById.get(program.label_id) ?? null : null,
-  }));
+  const feedPrograms: CalendarFeedProgram[] = (programs ?? []).map((program) => {
+    const labelIds: string[] = Array.isArray(program.label_ids)
+      ? program.label_ids.filter(
+          (labelId: unknown): labelId is string => typeof labelId === "string",
+        )
+      : [];
+    return {
+      ...program,
+      program_date: String(program.program_date).slice(0, 10),
+      start_time: String(program.start_time),
+      end_time: String(program.end_time),
+      label_name:
+        labelIds
+          .map((labelId) => labelsById.get(labelId))
+          .filter((name): name is string => Boolean(name))
+          .join(", ") || null,
+    };
+  });
 
   try {
     const calendar = createCalendarFeed(feedPrograms);

@@ -78,7 +78,7 @@ type CalendarProgram = {
   start_time: string;
   end_time: string;
   related_person: string | null;
-  label_id: string | null;
+  label_ids: string[];
   created_by: string | null;
 };
 
@@ -257,7 +257,9 @@ function isTeamMember(value: unknown): value is TeamMember {
 
 function isCalendarProgram(value: unknown): value is CalendarProgram {
   if (!value || typeof value !== "object") return false;
-  const program = value as Partial<CalendarProgram>;
+  const program = value as Partial<CalendarProgram> & {
+    label_id?: string | null;
+  };
   return (
     typeof program.id === "string" &&
     typeof program.title === "string" &&
@@ -266,9 +268,11 @@ function isCalendarProgram(value: unknown): value is CalendarProgram {
     typeof program.end_time === "string" &&
     (typeof program.related_person === "string" ||
       program.related_person === null) &&
-    (typeof program.label_id === "string" ||
-      program.label_id === null ||
-      program.label_id === undefined) &&
+    (Array.isArray(program.label_ids)
+      ? program.label_ids.every((id) => typeof id === "string")
+      : typeof program.label_id === "string" ||
+        program.label_id === null ||
+        program.label_id === undefined) &&
     (typeof program.created_by === "string" ||
       program.created_by === null ||
       program.created_by === undefined)
@@ -325,7 +329,11 @@ function readDemoData() {
         members: parsedMembers,
         programs: parsedPrograms?.map((program) => ({
           ...program,
-          label_id: program.label_id ?? null,
+          label_ids:
+            program.label_ids ??
+            ("label_id" in program && program.label_id
+              ? [program.label_id]
+              : []),
           created_by: program.created_by ?? "demo-1",
         })) ?? null,
         labels: parsedLabels,
@@ -369,7 +377,7 @@ function makeDemoPrograms(weekStart: Date): CalendarProgram[] {
       start_time: entry.start,
       end_time: entry.end,
       related_person: entry.person || null,
-      label_id: `demo-label-${entry.label}`,
+      label_ids: [`demo-label-${entry.label}`],
       created_by: entry.creator,
     };
   });
@@ -441,7 +449,7 @@ export default function Home() {
   const [programStart, setProgramStart] = useState("09:00");
   const [programEnd, setProgramEnd] = useState("10:00");
   const [relatedPerson, setRelatedPerson] = useState("");
-  const [programLabelId, setProgramLabelId] = useState("");
+  const [programLabelIds, setProgramLabelIds] = useState<string[]>([]);
   const [labelName, setLabelName] = useState("");
   const [memberName, setMemberName] = useState("");
   const [memberEmail, setMemberEmail] = useState("");
@@ -681,7 +689,7 @@ export default function Home() {
       if (canAccessCalendar) {
         const { data, error } = await supabase
           .from("programs")
-          .select("id, title, program_date, start_time, end_time, related_person, label_id, created_by")
+          .select("id, title, program_date, start_time, end_time, related_person, label_ids, created_by")
           .eq("team_id", member.team_id)
           .order("program_date")
           .order("start_time");
@@ -760,7 +768,7 @@ export default function Home() {
     return programs
       .filter(
         (program) =>
-          (!selectedLabelId || program.label_id === selectedLabelId) &&
+          (!selectedLabelId || program.label_ids.includes(selectedLabelId)) &&
           (!selectedCreator ||
             (selectedCreatorId !== null &&
               program.created_by === selectedCreatorId)) &&
@@ -835,7 +843,7 @@ export default function Home() {
   const todayProgramCount = programs.filter(
     (program) =>
       program.program_date === todayDateKey &&
-      (!selectedLabelId || program.label_id === selectedLabelId) &&
+      (!selectedLabelId || program.label_ids.includes(selectedLabelId)) &&
       (!selectedCreator ||
         (selectedCreatorId !== null &&
           program.created_by === selectedCreatorId)),
@@ -875,10 +883,18 @@ export default function Home() {
     setProgramStart(program?.start_time ?? "09:00");
     setProgramEnd(program?.end_time ?? "10:00");
     setRelatedPerson(program?.related_person ?? "");
-    setProgramLabelId(program?.label_id ?? "");
+    setProgramLabelIds(program?.label_ids ?? []);
     setErrorMessage(null);
     setSuccessMessage(null);
     setModal("program");
+  }
+
+  function toggleProgramLabel(labelId: string) {
+    setProgramLabelIds((current) =>
+      current.includes(labelId)
+        ? current.filter((id) => id !== labelId)
+        : [...current, labelId],
+    );
   }
 
   async function saveProgram(event: FormEvent<HTMLFormElement>) {
@@ -900,7 +916,7 @@ export default function Home() {
       start_time: programStart,
       end_time: programEnd,
       related_person: relatedPerson.trim() || null,
-      label_id: programLabelId || null,
+      label_ids: programLabelIds,
     };
     let savedProgram: CalendarProgram = {
       id: selectedProgram?.id ?? crypto.randomUUID(),
@@ -927,7 +943,7 @@ export default function Home() {
             .eq("id", selectedProgram.id)
         : supabase.from("programs").insert({ ...values, team_id: teamId });
       const { data, error } = await query
-        .select("id, title, program_date, start_time, end_time, related_person, label_id, created_by")
+        .select("id, title, program_date, start_time, end_time, related_person, label_ids, created_by")
         .single();
 
       if (error) {
@@ -1098,8 +1114,13 @@ export default function Home() {
       );
       setPrograms((current) =>
         current.map((program) =>
-          program.label_id === selectedLabel.id
-            ? { ...program, label_id: null }
+          program.label_ids.includes(selectedLabel.id)
+            ? {
+                ...program,
+                label_ids: program.label_ids.filter(
+                  (labelId) => labelId !== selectedLabel.id,
+                ),
+              }
             : program,
         ),
       );
@@ -1687,26 +1708,6 @@ export default function Home() {
 
           {activeView === "calendar" && canViewCalendar ? (
             <>
-              <div className="page-heading">
-                <div>
-                  <div className="eyebrow">
-                    {calendarView === "week" ? "HAFTALIK GÖRÜNÜM" : "AYLIK GÖRÜNÜM"}
-                  </div>
-                  <h1>Program takvimi</h1>
-                  <p>Programlarını gün ve saat aralığına göre planla.</p>
-                </div>
-                {canManagePrograms && (
-                  <Button
-                    className="primary-action"
-                    onClick={() =>
-                      openProgramEditor(todayDateKey ?? toDateKey(new Date()))
-                    }
-                  >
-                    <Plus size={17} /> Program ekle
-                  </Button>
-                )}
-              </div>
-
               <div className="stats-row">
                 <div className="stat-card">
                   <span className="stat-icon stat-violet"><CalendarDays size={17} /></span>
@@ -1870,6 +1871,9 @@ export default function Home() {
                             <div className="program-day-list">
                               {dayPrograms.map((program, index) => {
                                 const color = memberColors[index % memberColors.length];
+                                const programLabelNames = program.label_ids
+                                  .map((labelId) => labelsById.get(labelId))
+                                  .filter((name): name is string => Boolean(name));
                                 return (
                                   <button
                                     className="program-card"
@@ -1886,9 +1890,9 @@ export default function Home() {
                                       {formatTime(program.start_time)} – {formatTime(program.end_time)}
                                     </span>
                                     <strong>{program.title}</strong>
-                                    {program.label_id && labelsById.has(program.label_id) && (
+                                    {programLabelNames.length > 0 && (
                                       <span className="program-card-label">
-                                        {labelsById.get(program.label_id)}
+                                        {programLabelNames.join(" · ")}
                                       </span>
                                     )}
                                     {program.related_person && (
@@ -1985,7 +1989,14 @@ export default function Home() {
                                     "--program-color":
                                       memberColors[index % memberColors.length],
                                   } as ProgramCardStyle}
-                                  title={`${formatTime(program.start_time)} ${program.title}`}
+                                  title={`${formatTime(program.start_time)} ${program.title}${
+                                    program.label_ids.length
+                                      ? ` · ${program.label_ids
+                                          .map((labelId) => labelsById.get(labelId))
+                                          .filter((name): name is string => Boolean(name))
+                                          .join(" · ")}`
+                                      : ""
+                                  }`}
                                   onClick={() =>
                                     canManagePrograms &&
                                     openProgramEditor(dateKey, program)
@@ -2214,22 +2225,21 @@ export default function Home() {
                     />
                   </label>
                 </div>
-                <label>
-                  <span>
-                    Etiket <span className="optional-label">(isteğe bağlı)</span>
-                  </span>
-                  <select
-                    value={programLabelId}
-                    onChange={(event) => setProgramLabelId(event.target.value)}
-                  >
-                    <option value="">Etiket seç</option>
-                    {labels.map((label) => (
-                      <option key={label.id} value={label.id}>
-                        {label.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <fieldset className="permission-options program-label-options">
+                  <legend>
+                    Etiketler <span className="optional-label">(isteğe bağlı)</span>
+                  </legend>
+                  {labels.map((label) => (
+                    <label key={label.id}>
+                      <input
+                        type="checkbox"
+                        checked={programLabelIds.includes(label.id)}
+                        onChange={() => toggleProgramLabel(label.id)}
+                      />
+                      {label.name}
+                    </label>
+                  ))}
+                </fieldset>
                 <label>
                   <span>
                     İlgili personel <span className="optional-label">(isteğe bağlı)</span>
