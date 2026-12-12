@@ -51,6 +51,7 @@ type CalendarProgram = {
   end_time: string;
   related_person: string | null;
   label_id: string | null;
+  created_by: string | null;
 };
 
 type ProgramLabel = {
@@ -178,7 +179,10 @@ function isCalendarProgram(value: unknown): value is CalendarProgram {
       program.related_person === null) &&
     (typeof program.label_id === "string" ||
       program.label_id === null ||
-      program.label_id === undefined)
+      program.label_id === undefined) &&
+    (typeof program.created_by === "string" ||
+      program.created_by === null ||
+      program.created_by === undefined)
   );
 }
 
@@ -233,6 +237,7 @@ function readDemoData() {
         programs: parsedPrograms?.map((program) => ({
           ...program,
           label_id: program.label_id ?? null,
+          created_by: program.created_by ?? "demo-1",
         })) ?? null,
         labels: parsedLabels,
         error: null,
@@ -257,12 +262,12 @@ function readDemoData() {
 
 function makeDemoPrograms(weekStart: Date): CalendarProgram[] {
   const entries = [
-    { day: 0, title: "Haftalık planlama", start: "09:30", end: "10:30", person: "Deniz", label: 1 },
-    { day: 0, title: "Ürün çekimi", start: "13:00", end: "15:00", person: "Ece Demir", label: 2 },
-    { day: 1, title: "Müşteri görüşmesi", start: "10:00", end: "11:00", person: "Merve Hanım", label: 1 },
-    { day: 2, title: "Tasarım değerlendirme", start: "11:00", end: "12:30", person: "Can Kaya", label: 3 },
-    { day: 3, title: "Kampanya çekimi", start: "14:00", end: "16:00", person: "", label: 2 },
-    { day: 4, title: "İçerik planı", start: "09:00", end: "10:00", person: "Ajans ekibi", label: 1 },
+    { day: 0, title: "Haftalık planlama", start: "09:30", end: "10:30", person: "Deniz", label: 1, creator: "demo-1" },
+    { day: 0, title: "Ürün çekimi", start: "13:00", end: "15:00", person: "Ece Demir", label: 2, creator: "demo-3" },
+    { day: 1, title: "Müşteri görüşmesi", start: "10:00", end: "11:00", person: "Merve Hanım", label: 1, creator: "demo-2" },
+    { day: 2, title: "Tasarım değerlendirme", start: "11:00", end: "12:30", person: "Can Kaya", label: 3, creator: "demo-4" },
+    { day: 3, title: "Kampanya çekimi", start: "14:00", end: "16:00", person: "", label: 2, creator: "demo-3" },
+    { day: 4, title: "İçerik planı", start: "09:00", end: "10:00", person: "Ajans ekibi", label: 1, creator: "demo-1" },
   ];
 
   return entries.map((entry) => {
@@ -276,6 +281,7 @@ function makeDemoPrograms(weekStart: Date): CalendarProgram[] {
       end_time: entry.end,
       related_person: entry.person || null,
       label_id: `demo-label-${entry.label}`,
+      created_by: entry.creator,
     };
   });
 }
@@ -333,6 +339,7 @@ export default function Home() {
   );
   const [selectedLabel, setSelectedLabel] = useState<ProgramLabel | null>(null);
   const [selectedLabelId, setSelectedLabelId] = useState<string | null>(null);
+  const [selectedCreator, setSelectedCreator] = useState<TeamMember | null>(null);
   const [programTitle, setProgramTitle] = useState("");
   const [programDate, setProgramDate] = useState("");
   const [programStart, setProgramStart] = useState("09:00");
@@ -478,7 +485,7 @@ export default function Home() {
       if (canAccessCalendar) {
         const { data, error } = await supabase
           .from("programs")
-          .select("id, title, program_date, start_time, end_time, related_person, label_id")
+          .select("id, title, program_date, start_time, end_time, related_person, label_id, created_by")
           .eq("team_id", member.team_id)
           .order("program_date")
           .order("start_time");
@@ -522,6 +529,12 @@ export default function Home() {
     });
   }, [weekStart]);
 
+  const selectedCreatorId = selectedCreator
+    ? isDemo
+      ? selectedCreator.id
+      : selectedCreator.user_id
+    : null;
+
   const filteredPrograms = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("tr-TR");
     const weekDates = new Set(weekDays.map(toDateKey));
@@ -530,6 +543,9 @@ export default function Home() {
         (program) =>
           weekDates.has(program.program_date) &&
           (!selectedLabelId || program.label_id === selectedLabelId) &&
+          (!selectedCreator ||
+            (selectedCreatorId !== null &&
+              program.created_by === selectedCreatorId)) &&
           (!query ||
             program.title.toLocaleLowerCase("tr-TR").includes(query) ||
             program.related_person?.toLocaleLowerCase("tr-TR").includes(query)),
@@ -539,7 +555,14 @@ export default function Home() {
           `${second.program_date}${second.start_time}`,
         ),
       );
-  }, [programs, search, selectedLabelId, weekDays]);
+  }, [
+    programs,
+    search,
+    selectedCreator,
+    selectedCreatorId,
+    selectedLabelId,
+    weekDays,
+  ]);
 
   const labelsById = useMemo(
     () => new Map(labels.map((label) => [label.id, label.name])),
@@ -569,7 +592,10 @@ export default function Home() {
   const todayProgramCount = programs.filter(
     (program) =>
       program.program_date === todayDateKey &&
-      (!selectedLabelId || program.label_id === selectedLabelId),
+      (!selectedLabelId || program.label_id === selectedLabelId) &&
+      (!selectedCreator ||
+        (selectedCreatorId !== null &&
+          program.created_by === selectedCreatorId)),
   ).length;
   const programHours = filteredPrograms.reduce((total, program) => {
     const [startHour, startMinute] = program.start_time.split(":").map(Number);
@@ -623,6 +649,11 @@ export default function Home() {
     let savedProgram: CalendarProgram = {
       id: selectedProgram?.id ?? crypto.randomUUID(),
       ...values,
+      created_by: selectedProgram
+        ? selectedProgram.created_by
+        : isDemo
+          ? members.find((member) => member.role === "owner")?.id ?? null
+          : currentUserId,
     };
 
     if (!isDemo) {
@@ -640,7 +671,7 @@ export default function Home() {
             .eq("id", selectedProgram.id)
         : supabase.from("programs").insert({ ...values, team_id: teamId });
       const { data, error } = await query
-        .select("id, title, program_date, start_time, end_time, related_person, label_id")
+        .select("id, title, program_date, start_time, end_time, related_person, label_id, created_by")
         .single();
 
       if (error) {
@@ -671,6 +702,20 @@ export default function Home() {
 
   function selectCalendarLabel(labelId: string | null) {
     setSelectedLabelId(labelId);
+    setSelectedCreator(null);
+    setSearch("");
+    setActiveView("calendar");
+  }
+
+  function selectCalendarUser(member: TeamMember) {
+    if (!canViewCalendar) {
+      setActiveView("team");
+      setSearch(member.name);
+      return;
+    }
+
+    setSelectedCreator(member);
+    setSelectedLabelId(null);
     setSearch("");
     setActiveView("calendar");
   }
@@ -1072,6 +1117,7 @@ export default function Home() {
     }
 
     setMembers((current) => current.filter((entry) => entry.id !== member.id));
+    if (selectedCreator?.id === member.id) setSelectedCreator(null);
   }
 
   async function signOut() {
@@ -1110,7 +1156,10 @@ export default function Home() {
           {canViewCalendar && (
             <button
               className={`nav-item ${activeView === "calendar" ? "active" : ""}`}
-              onClick={() => setActiveView("calendar")}
+              onClick={() => {
+                setSelectedCreator(null);
+                setActiveView("calendar");
+              }}
               type="button"
             >
               <CalendarDays size={18} />
@@ -1146,13 +1195,11 @@ export default function Home() {
             <div className="sidebar-members">
               {members.slice(0, 5).map((member) => (
                 <button
-                  className="sidebar-member"
+                  className={`sidebar-member ${selectedCreator?.id === member.id ? "active" : ""}`}
                   type="button"
+                  aria-pressed={selectedCreator?.id === member.id}
                   key={member.id}
-                  onClick={() => {
-                    setActiveView("team");
-                    setSearch(member.name);
-                  }}
+                  onClick={() => selectCalendarUser(member)}
                 >
                   <span className="presence-dot" style={{ backgroundColor: member.color }} />
                   <span>{member.name}</span>
@@ -1256,9 +1303,11 @@ export default function Home() {
             <span className="breadcrumb-divider">/</span>
             <strong>
               {activeView === "calendar"
-                ? selectedLabelId
-                  ? labelsById.get(selectedLabelId) ?? "Program takvimi"
-                  : "Program takvimi"
+                ? selectedCreator
+                  ? selectedCreator.name
+                  : selectedLabelId
+                    ? labelsById.get(selectedLabelId) ?? "Program takvimi"
+                    : "Program takvimi"
                 : "Kullanıcılar"}
             </strong>
           </div>
@@ -1378,11 +1427,13 @@ export default function Home() {
                   <div className="calendar-title-group">
                     <h2>Haftalık programlar</h2>
                     <span className="calendar-subtitle">
-                      {canManagePrograms
-                        ? selectedLabelId
-                          ? `${labelsById.get(selectedLabelId) ?? "Seçili etiket"} programlarını görüyorsun`
-                          : "Program kartına tıklayarak düzenleyebilirsin"
-                        : "Takvimdeki programları görüntülüyorsun"}
+                      {selectedCreator
+                        ? `${selectedCreator.name} tarafından eklenen programlar`
+                        : selectedLabelId
+                          ? `${labelsById.get(selectedLabelId) ?? "Seçili etiket"} programları`
+                          : canManagePrograms
+                            ? "Program kartına tıklayarak düzenleyebilirsin"
+                            : "Takvimdeki programları görüntülüyorsun"}
                     </span>
                   </div>
                   <div className="calendar-tools">
@@ -1490,9 +1541,11 @@ export default function Home() {
                               <span className="day-empty">
                                 {search
                                   ? "Eşleşme yok"
-                                  : selectedLabelId
-                                    ? "Bu etiket için program yok"
-                                    : "Program yok"}
+                                  : selectedCreator
+                                    ? "Bu kullanıcının eklediği program yok"
+                                    : selectedLabelId
+                                      ? "Bu etiket için program yok"
+                                      : "Program yok"}
                               </span>
                             )}
                           </div>

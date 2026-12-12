@@ -216,6 +216,12 @@
   color: #34364a;
 }
 
+.sidebar-member.active {
+  background: #f1f2fc;
+  color: #5865d2;
+  font-weight: 600;
+}
+
 .nav-item.active {
   background: #f1f2fc;
   color: #5865d2;

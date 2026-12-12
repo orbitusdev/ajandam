@@ -89,12 +89,14 @@ create table if not exists public.programs (
   end_time time not null,
   related_person text check (related_person is null or char_length(related_person) <= 120),
   label_id uuid,
+  created_by uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
   constraint program_end_after_start check (end_time > start_time)
 );
 
 alter table public.programs
-  add column if not exists label_id uuid;
+  add column if not exists label_id uuid,
+  add column if not exists created_by uuid references auth.users (id) on delete set null;
 
 do $$
 begin
@@ -115,6 +117,31 @@ $$;
 
 create index if not exists programs_team_date_start_idx
   on public.programs (team_id, program_date, start_time);
+
+create index if not exists programs_team_creator_date_idx
+  on public.programs (team_id, created_by, program_date, start_time);
+
+create or replace function public.set_program_creator()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null then
+    if tg_op = 'INSERT' then
+      new.created_by := (select auth.uid());
+    elsif new.created_by is distinct from old.created_by then
+      raise exception 'Program creator cannot be changed';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists set_program_creator_before_write on public.programs;
+create trigger set_program_creator_before_write
+  before insert or update on public.programs
+  for each row execute procedure public.set_program_creator();
 
 create or replace function public.is_team_owner(target_team_id uuid)
 returns boolean
@@ -252,8 +279,11 @@ drop policy if exists "Team users can add programs" on public.programs;
 create policy "Team users can add programs"
   on public.programs for insert
   with check (
-    public.is_team_owner(team_id)
-    or public.has_team_permission(team_id, 'can_manage_programs')
+    created_by = (select auth.uid())
+    and (
+      public.is_team_owner(team_id)
+      or public.has_team_permission(team_id, 'can_manage_programs')
+    )
   );
 
 drop policy if exists "Owners can update programs" on public.programs;
