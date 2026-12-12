@@ -33,3 +33,11 @@ Bağlantıyı iPhone'da Ayarlar > Takvim > Hesaplar > Hesap Ekle > Diğer > Takv
 ## Uygulamayı telefona kurma
 
 Ajandam, web manifesti ve ana ekran ikonlarıyla PWA olarak kurulabilir. Uygulamayı HTTPS üzerinden aç; Android'de tarayıcı menüsünden **Uygulamayı yükle** veya **Ana ekrana ekle** seçeneğini, iPhone'da Safari paylaş menüsünden **Ana Ekrana Ekle** seçeneğini kullan. Uygulama şu anda çevrimdışı takvim verisi sunmaz.
+
+## Ekran Görüntüleri
+
+![Takvim](https://raw.githubusercontent.com/orbitusdev/ajandam/refs/heads/main/screenshots/takvim.png)
+
+![Program Ekle](https://raw.githubusercontent.com/orbitusdev/ajandam/refs/heads/main/screenshots/program-ekle.png)
+
+![Takvim Abonelik Baglantisi](https://raw.githubusercontent.com/orbitusdev/ajandam/refs/heads/main/screenshots/takvim-abonelik-baglantisi.png)
