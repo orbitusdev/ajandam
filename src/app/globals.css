@@ -723,6 +723,35 @@
 
 .calendar-tools {
   gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.calendar-view-switch {
+  display: inline-flex;
+  height: 40px;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid #e8e9ef;
+  border-radius: 9px;
+  background: #f7f8fb;
+}
+
+.calendar-view-switch button {
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #777b8d;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.calendar-view-switch button.is-active {
+  background: #fff;
+  color: #505ec9;
+  box-shadow: 0 1px 3px rgb(34 39 73 / 12%);
 }
 
 .search-field {
@@ -812,6 +841,159 @@
   min-width: 1050px;
   grid-template-columns: repeat(7, minmax(145px, 1fr));
   padding: 0 11px;
+}
+
+.month-calendar {
+  display: grid;
+  min-width: 910px;
+  grid-template-columns: repeat(7, minmax(120px, 1fr));
+  padding: 0 11px 11px;
+}
+
+.month-weekday {
+  display: flex;
+  min-height: 43px;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid #f0f1f5;
+  border-bottom: 1px solid #eff0f4;
+  color: #777c8f;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.month-day {
+  display: flex;
+  min-height: 132px;
+  flex-direction: column;
+  border-right: 1px solid #f0f1f5;
+  border-bottom: 1px solid #f0f1f5;
+  background: #fff;
+}
+
+.month-calendar > :nth-child(7n) {
+  border-right: 0;
+}
+
+.month-day-outside {
+  background: #fafbfc;
+}
+
+.month-day-today {
+  background: #f7f8ff;
+}
+
+.month-day-header {
+  display: flex;
+  min-height: 37px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+}
+
+.month-date-button {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #4b4e62;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.month-date-button:hover {
+  background: #eef0ff;
+  color: #4f5dc8;
+}
+
+.month-day-outside .month-date-button {
+  color: #a7aab7;
+}
+
+.month-day-today .month-date-button {
+  background: #5865d2;
+  color: #fff;
+}
+
+.month-today-label {
+  color: #5865d2;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.month-day-add {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8c90a2;
+}
+
+.month-day-add:hover {
+  background: #eef0ff;
+  color: #4f5dc8;
+}
+
+.month-day-programs {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 0 6px 7px;
+}
+
+.month-program {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 5px;
+  border: 0;
+  border-left: 2px solid var(--program-color);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--program-color), white 94%);
+  color: #45485d;
+  font-size: 10px;
+  text-align: left;
+}
+
+.month-program > span {
+  flex: 0 0 auto;
+  color: color-mix(in srgb, var(--program-color), #292b3f 18%);
+  font-weight: 700;
+}
+
+.month-program strong {
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.month-program-more {
+  padding: 2px 5px;
+  border: 0;
+  background: transparent;
+  color: #5664c5;
+  font-size: 10px;
+  text-align: left;
+}
+
+.month-program-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .program-day {
@@ -2018,11 +2200,12 @@
   .calendar-tools {
     width: 100%;
     gap: 6px;
+    justify-content: flex-start;
   }
 
   .search-field {
     width: 100%;
-    flex: 1;
+    flex: 1 1 100%;
   }
 
   .toolbar-divider {
@@ -2051,6 +2234,11 @@
   .program-calendar {
     min-width: 1050px;
     grid-template-columns: repeat(7, minmax(145px, 1fr));
+  }
+
+  .month-calendar {
+    min-width: 840px;
+    grid-template-columns: repeat(7, minmax(108px, 1fr));
   }
 
   .day-add {

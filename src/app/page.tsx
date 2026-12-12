@@ -95,6 +95,8 @@ type ProgramCardStyle = CSSProperties & {
 const MEMBERS_STORAGE_KEY = "ajandam-team-members";
 const PROGRAMS_STORAGE_KEY = "ajandam-programs";
 const LABELS_STORAGE_KEY = "ajandam-program-labels";
+const CALENDAR_VIEW_STORAGE_KEY = "ajandam-calendar-view";
+const CALENDAR_VIEW_PREFERENCES_EVENT = "ajandam-calendar-view-preferences-change";
 const SIDEBAR_PREFERENCES_EVENT = "ajandam-sidebar-preferences-change";
 const memberColors = ["#5d6cdb", "#e49357", "#46a38a", "#ce7195", "#83934e"];
 const initialLabels: ProgramLabel[] = Array.from({ length: 10 }, (_, index) => ({
@@ -192,6 +194,26 @@ function saveSidebarPreference(section: SidebarSection, isOpen: boolean) {
     String(isOpen),
   );
   window.dispatchEvent(new Event(SIDEBAR_PREFERENCES_EVENT));
+}
+
+function subscribeToCalendarView(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(CALENDAR_VIEW_PREFERENCES_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(CALENDAR_VIEW_PREFERENCES_EVENT, onStoreChange);
+  };
+}
+
+function readCalendarView(): "week" | "month" {
+  return window.localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY) === "month"
+    ? "month"
+    : "week";
+}
+
+function saveCalendarView(view: "week" | "month") {
+  window.localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, view);
+  window.dispatchEvent(new Event(CALENDAR_VIEW_PREFERENCES_EVENT));
 }
 
 function getWeekStart(date: Date) {
@@ -396,7 +418,12 @@ export default function Home() {
   const [isDemo, setIsDemo] = useState(!isSupabaseConfigured);
   const [isReady, setIsReady] = useState(false);
   const [activeView, setActiveView] = useState<"calendar" | "team">("calendar");
-  const [weekStart, setWeekStart] = useState<Date | null>(null);
+  const [calendarDate, setCalendarDate] = useState<Date | null>(null);
+  const calendarView = useSyncExternalStore(
+    subscribeToCalendarView,
+    readCalendarView,
+    () => "week",
+  );
   const [todayDateKey, setTodayDateKey] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<
@@ -540,7 +567,7 @@ export default function Home() {
     startTransition(() => {
       const today = new Date();
       const currentWeek = getWeekStart(today);
-      setWeekStart(currentWeek);
+      setCalendarDate(today);
       setTodayDateKey(toDateKey(today));
       if (!isSupabaseConfigured) {
         if (initialData.programs === null) {
@@ -690,13 +717,37 @@ export default function Home() {
   }, [isDemo, isReady, labels, members, programs]);
 
   const weekDays = useMemo(() => {
-    if (!weekStart) return [];
+    if (!calendarDate) return [];
+    const weekStart = getWeekStart(calendarDate);
     return Array.from({ length: 7 }, (_, index) => {
       const date = new Date(weekStart);
       date.setDate(weekStart.getDate() + index);
       return date;
     });
-  }, [weekStart]);
+  }, [calendarDate]);
+
+  const monthDays = useMemo(() => {
+    if (!calendarDate) return [];
+    const monthStart = new Date(
+      calendarDate.getFullYear(),
+      calendarDate.getMonth(),
+      1,
+    );
+    const gridStart = getWeekStart(monthStart);
+    const monthLength = new Date(
+      calendarDate.getFullYear(),
+      calendarDate.getMonth() + 1,
+      0,
+    ).getDate();
+    const leadingDays = (monthStart.getDay() + 6) % 7;
+    const gridLength = Math.ceil((leadingDays + monthLength) / 7) * 7;
+
+    return Array.from({ length: gridLength }, (_, index) => {
+      const date = new Date(gridStart);
+      date.setDate(gridStart.getDate() + index);
+      return date;
+    });
+  }, [calendarDate]);
 
   const selectedCreatorId = selectedCreator
     ? isDemo
@@ -704,13 +755,11 @@ export default function Home() {
       : selectedCreator.user_id
     : null;
 
-  const filteredPrograms = useMemo(() => {
+  const matchingPrograms = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("tr-TR");
-    const weekDates = new Set(weekDays.map(toDateKey));
     return programs
       .filter(
         (program) =>
-          weekDates.has(program.program_date) &&
           (!selectedLabelId || program.label_id === selectedLabelId) &&
           (!selectedCreator ||
             (selectedCreatorId !== null &&
@@ -730,8 +779,27 @@ export default function Home() {
     selectedCreator,
     selectedCreatorId,
     selectedLabelId,
-    weekDays,
   ]);
+
+  const filteredPrograms = useMemo(() => {
+    const weekDates = new Set(weekDays.map(toDateKey));
+    return matchingPrograms.filter((program) =>
+      weekDates.has(program.program_date),
+    );
+  }, [matchingPrograms, weekDays]);
+
+  const monthProgramPrefix = calendarDate
+    ? `${calendarDate.getFullYear()}-${String(calendarDate.getMonth() + 1).padStart(2, "0")}`
+    : "";
+  const monthPrograms = useMemo(
+    () =>
+      matchingPrograms.filter((program) =>
+        program.program_date.startsWith(monthProgramPrefix),
+      ),
+    [matchingPrograms, monthProgramPrefix],
+  );
+  const periodPrograms =
+    calendarView === "week" ? filteredPrograms : monthPrograms;
 
   const labelsById = useMemo(
     () => new Map(labels.map((label) => [label.id, label.name])),
@@ -758,6 +826,12 @@ export default function Home() {
         year: "numeric",
       }).format(weekDays[6])}`
     : "";
+  const monthLabel = calendarDate
+    ? new Intl.DateTimeFormat("tr-TR", {
+        month: "long",
+        year: "numeric",
+      }).format(calendarDate)
+    : "";
   const todayProgramCount = programs.filter(
     (program) =>
       program.program_date === todayDateKey &&
@@ -766,19 +840,32 @@ export default function Home() {
         (selectedCreatorId !== null &&
           program.created_by === selectedCreatorId)),
   ).length;
-  const programHours = filteredPrograms.reduce((total, program) => {
+  const programHours = periodPrograms.reduce((total, program) => {
     const [startHour, startMinute] = program.start_time.split(":").map(Number);
     const [endHour, endMinute] = program.end_time.split(":").map(Number);
     return total + (endHour * 60 + endMinute - startHour * 60 - startMinute) / 60;
   }, 0);
 
   function changeWeek(amount: number) {
-    setWeekStart((current) => {
+    setCalendarDate((current) => {
       if (!current) return current;
-      const next = new Date(current);
+      const next = getWeekStart(current);
       next.setDate(next.getDate() + amount * 7);
+      next.setDate(next.getDate() + 3);
       return next;
     });
+  }
+
+  function changeMonth(amount: number) {
+    setCalendarDate((current) => {
+      if (!current) return current;
+      return new Date(current.getFullYear(), current.getMonth() + amount, 15);
+    });
+  }
+
+  function showWeekForDate(date: Date) {
+    setCalendarDate(date);
+    saveCalendarView("week");
   }
 
   function openProgramEditor(date: string, program?: CalendarProgram) {
@@ -1302,7 +1389,7 @@ export default function Home() {
     router.replace("/login");
   }
 
-  if (!isReady || !weekStart) {
+  if (!isReady || !calendarDate) {
     return (
       <main className="loading-screen" aria-label="Uygulama yükleniyor">
         <span className="loading-mark"><CalendarDays size={20} /></span>
@@ -1602,7 +1689,9 @@ export default function Home() {
             <>
               <div className="page-heading">
                 <div>
-                  <div className="eyebrow">HAFTALIK GÖRÜNÜM</div>
+                  <div className="eyebrow">
+                    {calendarView === "week" ? "HAFTALIK GÖRÜNÜM" : "AYLIK GÖRÜNÜM"}
+                  </div>
                   <h1>Program takvimi</h1>
                   <p>Programlarını gün ve saat aralığına göre planla.</p>
                 </div>
@@ -1622,8 +1711,10 @@ export default function Home() {
                 <div className="stat-card">
                   <span className="stat-icon stat-violet"><CalendarDays size={17} /></span>
                   <span className="stat-copy">
-                    <span className="stat-label">BU HAFTA</span>
-                    <strong>{filteredPrograms.length}</strong>
+                    <span className="stat-label">
+                      {calendarView === "week" ? "BU HAFTA" : "BU AY"}
+                    </span>
+                    <strong>{periodPrograms.length}</strong>
                   </span>
                   <span className="stat-note">program</span>
                 </div>
@@ -1633,7 +1724,9 @@ export default function Home() {
                     <span className="stat-label">PLANLANAN SÜRE</span>
                     <strong>{programHours.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} sa</strong>
                   </span>
-                  <span className="stat-note">bu hafta</span>
+                  <span className="stat-note">
+                    {calendarView === "week" ? "bu hafta" : "bu ay"}
+                  </span>
                 </div>
                 <div className="stat-card stat-card-wide">
                   <span className="stat-icon stat-orange"><CalendarDays size={17} /></span>
@@ -1641,14 +1734,16 @@ export default function Home() {
                     <span className="stat-label">BUGÜN</span>
                     <strong>{todayProgramCount} program</strong>
                   </span>
-                  <span className="stat-note">{weekLabel}</span>
+                  <span className="stat-note">
+                    {calendarView === "week" ? weekLabel : monthLabel}
+                  </span>
                 </div>
               </div>
 
               <section className="calendar-card">
                 <div className="calendar-toolbar">
                   <div className="calendar-title-group">
-                    <h2>Haftalık programlar</h2>
+                    <h2>{calendarView === "week" ? "Haftalık programlar" : monthLabel}</h2>
                     <span className="calendar-subtitle">
                       {selectedCreator
                         ? `${selectedCreator.name} tarafından eklenen programlar`
@@ -1695,97 +1790,227 @@ export default function Home() {
                         ))}
                       </select>
                     )}
+                    <div className="calendar-view-switch" role="group" aria-label="Takvim görünümü">
+                      <button
+                        type="button"
+                        aria-pressed={calendarView === "week"}
+                        className={calendarView === "week" ? "is-active" : ""}
+                        onClick={() => {
+                          if (calendarDate && calendarView === "month") {
+                            setCalendarDate(
+                              new Date(
+                                calendarDate.getFullYear(),
+                                calendarDate.getMonth(),
+                                1,
+                              ),
+                            );
+                          }
+                          saveCalendarView("week");
+                        }}
+                      >
+                        Hafta
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={calendarView === "month"}
+                        className={calendarView === "month" ? "is-active" : ""}
+                        onClick={() => saveCalendarView("month")}
+                      >
+                        Ay
+                      </button>
+                    </div>
                     <span className="toolbar-divider" />
                     <Button
                       variant="outline"
                       size="sm"
                       className="today-button"
-                      onClick={() => setWeekStart(getWeekStart(new Date()))}
+                      onClick={() => setCalendarDate(new Date())}
                     >
                       Bugün
                     </Button>
                     <div className="week-controls">
-                      <button type="button" aria-label="Önceki hafta" onClick={() => changeWeek(-1)}>
+                      <button
+                        type="button"
+                        aria-label={`Önceki ${calendarView === "week" ? "hafta" : "ay"}`}
+                        onClick={() =>
+                          calendarView === "week" ? changeWeek(-1) : changeMonth(-1)
+                        }
+                      >
                         <ArrowLeft size={16} />
                       </button>
-                      <button type="button" aria-label="Sonraki hafta" onClick={() => changeWeek(1)}>
+                      <button
+                        type="button"
+                        aria-label={`Sonraki ${calendarView === "week" ? "hafta" : "ay"}`}
+                        onClick={() =>
+                          calendarView === "week" ? changeWeek(1) : changeMonth(1)
+                        }
+                      >
                         <ArrowRight size={16} />
                       </button>
                     </div>
                   </div>
                 </div>
 
-                <div className="schedule-scroll">
-                  <div className="program-calendar">
-                    {weekDays.map((date) => {
-                      const dateKey = toDateKey(date);
-                      const dayPrograms = filteredPrograms.filter(
-                        (program) => program.program_date === dateKey,
-                      );
-                      const isToday = dateKey === todayDateKey;
-                      return (
-                        <section className="program-day" key={dateKey}>
-                          <header className={`program-day-header ${isToday ? "today-heading" : ""}`}>
-                            <span>{new Intl.DateTimeFormat("tr-TR", { weekday: "short" }).format(date)}</span>
-                            <strong>{date.getDate()}</strong>
-                            {isToday && <i />}
-                          </header>
-                          <div className="program-day-list">
-                            {dayPrograms.map((program, index) => {
-                              const color = memberColors[index % memberColors.length];
-                              return (
+                {calendarView === "week" ? (
+                  <div className="schedule-scroll">
+                    <div className="program-calendar">
+                      {weekDays.map((date) => {
+                        const dateKey = toDateKey(date);
+                        const dayPrograms = filteredPrograms.filter(
+                          (program) => program.program_date === dateKey,
+                        );
+                        const isToday = dateKey === todayDateKey;
+                        return (
+                          <section className="program-day" key={dateKey}>
+                            <header className={`program-day-header ${isToday ? "today-heading" : ""}`}>
+                              <span>{new Intl.DateTimeFormat("tr-TR", { weekday: "short" }).format(date)}</span>
+                              <strong>{date.getDate()}</strong>
+                              {isToday && <i />}
+                            </header>
+                            <div className="program-day-list">
+                              {dayPrograms.map((program, index) => {
+                                const color = memberColors[index % memberColors.length];
+                                return (
+                                  <button
+                                    className="program-card"
+                                    key={program.id}
+                                    type="button"
+                                    disabled={!canManagePrograms}
+                                    style={{ "--program-color": color } as ProgramCardStyle}
+                                    onClick={() =>
+                                      canManagePrograms &&
+                                      openProgramEditor(dateKey, program)
+                                    }
+                                  >
+                                    <span className="program-card-time">
+                                      {formatTime(program.start_time)} – {formatTime(program.end_time)}
+                                    </span>
+                                    <strong>{program.title}</strong>
+                                    {program.label_id && labelsById.has(program.label_id) && (
+                                      <span className="program-card-label">
+                                        {labelsById.get(program.label_id)}
+                                      </span>
+                                    )}
+                                    {program.related_person && (
+                                      <span className="program-card-person">{program.related_person}</span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                              {dayPrograms.length === 0 && (
+                                <span className="day-empty">
+                                  {search
+                                    ? "Eşleşme yok"
+                                    : selectedCreator
+                                      ? "Bu kullanıcının eklediği program yok"
+                                      : selectedLabelId
+                                        ? "Bu etiket için program yok"
+                                        : "Program yok"}
+                                </span>
+                              )}
+                            </div>
+                            {canManagePrograms && (
+                              <button
+                                className="day-add"
+                                type="button"
+                                onClick={() => openProgramEditor(dateKey)}
+                              >
+                                <Plus size={13} /> Ekle
+                              </button>
+                            )}
+                          </section>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="schedule-scroll">
+                    <div className="month-calendar">
+                      {["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"].map(
+                        (weekday) => (
+                          <div className="month-weekday" key={weekday}>
+                            {weekday}
+                          </div>
+                        ),
+                      )}
+                      {monthDays.map((date) => {
+                        const dateKey = toDateKey(date);
+                        const dayPrograms = matchingPrograms.filter(
+                          (program) => program.program_date === dateKey,
+                        );
+                        const isToday = dateKey === todayDateKey;
+                        const isCurrentMonth =
+                          date.getMonth() === calendarDate.getMonth();
+                        const classes = [
+                          "month-day",
+                          !isCurrentMonth && "month-day-outside",
+                          isToday && "month-day-today",
+                        ]
+                          .filter(Boolean)
+                          .join(" ");
+
+                        return (
+                          <section className={classes} key={dateKey}>
+                            <header className="month-day-header">
+                              <button
+                                type="button"
+                                className="month-date-button"
+                                aria-label={`${new Intl.DateTimeFormat("tr-TR", {
+                                  dateStyle: "long",
+                                }).format(date)} haftasını göster`}
+                                onClick={() => showWeekForDate(date)}
+                              >
+                                {date.getDate()}
+                              </button>
+                              {isToday && <span className="month-today-label">Bugün</span>}
+                              {canManagePrograms && (
                                 <button
-                                  className="program-card"
+                                  type="button"
+                                  className="month-day-add"
+                                  aria-label={`${dateKey} tarihine program ekle`}
+                                  onClick={() => openProgramEditor(dateKey)}
+                                >
+                                  <Plus size={14} />
+                                </button>
+                              )}
+                            </header>
+                            <div className="month-day-programs">
+                              {dayPrograms.slice(0, 3).map((program, index) => (
+                                <button
+                                  className="month-program"
                                   key={program.id}
                                   type="button"
                                   disabled={!canManagePrograms}
-                                  style={{ "--program-color": color } as ProgramCardStyle}
+                                  style={{
+                                    "--program-color":
+                                      memberColors[index % memberColors.length],
+                                  } as ProgramCardStyle}
+                                  title={`${formatTime(program.start_time)} ${program.title}`}
                                   onClick={() =>
                                     canManagePrograms &&
                                     openProgramEditor(dateKey, program)
                                   }
                                 >
-                                  <span className="program-card-time">
-                                    {formatTime(program.start_time)} – {formatTime(program.end_time)}
-                                  </span>
+                                  <span>{formatTime(program.start_time)}</span>
                                   <strong>{program.title}</strong>
-                                  {program.label_id && labelsById.has(program.label_id) && (
-                                    <span className="program-card-label">
-                                      {labelsById.get(program.label_id)}
-                                    </span>
-                                  )}
-                                  {program.related_person && (
-                                    <span className="program-card-person">{program.related_person}</span>
-                                  )}
                                 </button>
-                              );
-                            })}
-                            {dayPrograms.length === 0 && (
-                              <span className="day-empty">
-                                {search
-                                  ? "Eşleşme yok"
-                                  : selectedCreator
-                                    ? "Bu kullanıcının eklediği program yok"
-                                    : selectedLabelId
-                                      ? "Bu etiket için program yok"
-                                      : "Program yok"}
-                              </span>
-                            )}
-                          </div>
-                          {canManagePrograms && (
-                            <button
-                              className="day-add"
-                              type="button"
-                              onClick={() => openProgramEditor(dateKey)}
-                            >
-                              <Plus size={13} /> Ekle
-                            </button>
-                          )}
-                        </section>
-                      );
-                    })}
+                              ))}
+                              {dayPrograms.length > 3 && (
+                                <button
+                                  type="button"
+                                  className="month-program-more"
+                                  onClick={() => showWeekForDate(date)}
+                                >
+                                  +{dayPrograms.length - 3} program daha
+                                </button>
+                              )}
+                            </div>
+                          </section>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
                 <div className="calendar-footer">
                   <span><span className="legend-dot" /> Program</span>
                   <span>İlgili personel alanı serbest metindir ve isteğe bağlıdır</span>
