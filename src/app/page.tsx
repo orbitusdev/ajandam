@@ -5,8 +5,9 @@ import {
   ArrowRight,
   CalendarDays,
   Check,
+  ChevronDown,
   Clock3,
-  MoreHorizontal,
+  LogOut,
   Pencil,
   Plus,
   Search,
@@ -21,11 +22,36 @@ import {
   type CSSProperties,
   type FormEvent,
   startTransition,
+  useCallback,
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupAction,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 type Permissions = {
@@ -67,6 +93,7 @@ type ProgramCardStyle = CSSProperties & {
 const MEMBERS_STORAGE_KEY = "ajandam-team-members";
 const PROGRAMS_STORAGE_KEY = "ajandam-programs";
 const LABELS_STORAGE_KEY = "ajandam-program-labels";
+const SIDEBAR_PREFERENCES_EVENT = "ajandam-sidebar-preferences-change";
 const memberColors = ["#5d6cdb", "#e49357", "#46a38a", "#ce7195", "#83934e"];
 const initialLabels: ProgramLabel[] = Array.from({ length: 10 }, (_, index) => ({
   id: `demo-label-${index + 1}`,
@@ -126,6 +153,44 @@ const initialMembers: TeamMember[] = [
     ...defaultInvitePermissions,
   },
 ];
+
+type SidebarSection = "users" | "labels";
+
+function sidebarSectionStorageKey(section: SidebarSection) {
+  return `ajandam-sidebar-${section}-open`;
+}
+
+function subscribeToSidebarPreferences(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(SIDEBAR_PREFERENCES_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(SIDEBAR_PREFERENCES_EVENT, onStoreChange);
+  };
+}
+
+function readSidebarPreference(section: SidebarSection) {
+  const storedValue = window.localStorage.getItem(
+    sidebarSectionStorageKey(section),
+  );
+  return storedValue === null || storedValue === "true";
+}
+
+function useSidebarPreference(section: SidebarSection) {
+  const getSnapshot = useCallback(
+    () => readSidebarPreference(section),
+    [section],
+  );
+  return useSyncExternalStore(subscribeToSidebarPreferences, getSnapshot, () => true);
+}
+
+function saveSidebarPreference(section: SidebarSection, isOpen: boolean) {
+  window.localStorage.setItem(
+    sidebarSectionStorageKey(section),
+    String(isOpen),
+  );
+  window.dispatchEvent(new Event(SIDEBAR_PREFERENCES_EVENT));
+}
 
 function getWeekStart(date: Date) {
   const result = new Date(date);
@@ -313,6 +378,8 @@ function MemberAvatar({ member }: { member: TeamMember }) {
 
 export default function Home() {
   const router = useRouter();
+  const usersSectionOpen = useSidebarPreference("users");
+  const labelsSectionOpen = useSidebarPreference("labels");
   const [initialData] = useState(readDemoData);
   const [members, setMembers] = useState<TeamMember[]>(initialData.members);
   const [programs, setPrograms] = useState<CalendarProgram[]>(
@@ -1143,139 +1210,180 @@ export default function Home() {
   }
 
   return (
-    <main className="app-shell">
-      <aside className="sidebar">
-        <Link className="brand" href="/" aria-label="Ajandam ana sayfa">
-          <span className="brand-icon"><CalendarDays size={19} strokeWidth={2.2} /></span>
-          <span>ajandam</span>
-          <span className="brand-period">.</span>
-        </Link>
+    <SidebarProvider className="app-shell">
+      <Sidebar className="app-sidebar" collapsible="offcanvas" variant="sidebar">
+        <SidebarHeader className="sidebar-header">
+          <Link className="brand" href="/" aria-label="Ajandam ana sayfa">
+            <span className="brand-icon"><CalendarDays size={19} strokeWidth={2.2} /></span>
+            <span>ajandam</span>
+            <span className="brand-period">.</span>
+          </Link>
+        </SidebarHeader>
 
-        <div className="sidebar-section-label">MENÜ</div>
-        <nav className="main-nav" aria-label="Ana menü">
-          {canViewCalendar && (
-            <button
-              className={`nav-item ${activeView === "calendar" ? "active" : ""}`}
-              onClick={() => {
-                setSelectedCreator(null);
-                setActiveView("calendar");
-              }}
-              type="button"
-            >
-              <CalendarDays size={18} />
-              <span>Program takvimi</span>
-            </button>
-          )}
+        <SidebarContent className="sidebar-content">
+          <SidebarGroup>
+            <SidebarGroupLabel className="sidebar-section-label">MENÜ</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {canViewCalendar && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      className="sidebar-nav-button"
+                      isActive={activeView === "calendar" && !selectedCreator}
+                      onClick={() => {
+                        setSelectedCreator(null);
+                        setActiveView("calendar");
+                      }}
+                    >
+                      <CalendarDays />
+                      <span>Program takvimi</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
+                {canManageTeam && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      className="sidebar-nav-button"
+                      isActive={activeView === "team"}
+                      onClick={() => setActiveView("team")}
+                    >
+                      <Users />
+                      <span>Kullanıcılar</span>
+                      <SidebarMenuBadge>{members.length}</SidebarMenuBadge>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+
           {canManageTeam && (
-            <button
-              className={`nav-item ${activeView === "team" ? "active" : ""}`}
-              onClick={() => setActiveView("team")}
-              type="button"
+            <Collapsible
+              className="sidebar-collapsible"
+              open={usersSectionOpen}
+              onOpenChange={(isOpen) => saveSidebarPreference("users", isOpen)}
             >
-              <Users size={18} />
-              <span>Kullanıcılar</span>
-              <span className="nav-count">{members.length}</span>
-            </button>
-          )}
-        </nav>
-
-        {canManageTeam && (
-          <>
-            <div className="sidebar-section-label team-label">
-              KULLANICILAR
-              <button
-                className="tiny-add"
-                type="button"
-                aria-label="Kullanıcı davet et"
-                onClick={() => openInvitation()}
-              >
-                <Plus size={15} />
-              </button>
-            </div>
-            <div className="sidebar-members">
-              {members.slice(0, 5).map((member) => (
-                <button
-                  className={`sidebar-member ${selectedCreator?.id === member.id ? "active" : ""}`}
-                  type="button"
-                  aria-pressed={selectedCreator?.id === member.id}
-                  key={member.id}
-                  onClick={() => selectCalendarUser(member)}
-                >
-                  <span className="presence-dot" style={{ backgroundColor: member.color }} />
-                  <span>{member.name}</span>
-                </button>
-              ))}
-              {members.length > 5 && (
-                <button
-                  className="sidebar-member more-members"
-                  type="button"
-                  onClick={() => setActiveView("team")}
-                >
-                  +{members.length - 5} kişi daha
-                </button>
-              )}
-            </div>
-          </>
-        )}
-
-        {(canViewCalendar || canManagePrograms) && (
-          <section className="sidebar-label-section" aria-label="Takvim etiketleri">
-            <div className="sidebar-section-label team-label">
-              ETİKETLER
-              {canManagePrograms && (
-                <button
+              <SidebarGroup>
+                <SidebarGroupLabel className="sidebar-section-label">
+                  <CollapsibleTrigger className="sidebar-section-toggle">
+                    <span>KULLANICILAR</span>
+                    <ChevronDown className="sidebar-section-chevron" />
+                  </CollapsibleTrigger>
+                </SidebarGroupLabel>
+                <SidebarGroupAction
                   className="tiny-add"
                   type="button"
-                  aria-label="Yeni etiket ekle"
-                  title="Yeni etiket ekle"
-                  onClick={() => openLabelEditor()}
+                  aria-label="Kullanıcı davet et"
+                  title="Kullanıcı davet et"
+                  onClick={() => openInvitation()}
                 >
-                  <Plus size={15} />
-                </button>
-              )}
-            </div>
-            <div className="sidebar-label-list">
-              <button
-                className={`sidebar-label ${selectedLabelId === null ? "active" : ""}`}
-                type="button"
-                aria-pressed={selectedLabelId === null}
-                aria-label="Tüm programları göster"
-                onClick={() => selectCalendarLabel(null)}
-              >
-                <Tag size={14} />
-                <span>Tüm programlar</span>
-              </button>
-              {labels.map((label) => (
-                <div className="sidebar-label-row" key={label.id}>
-                  <button
-                    className={`sidebar-label ${selectedLabelId === label.id ? "active" : ""}`}
-                    type="button"
-                    aria-pressed={selectedLabelId === label.id}
-                    aria-label={`${label.name} etiketindeki programları göster`}
-                    onClick={() => selectCalendarLabel(label.id)}
-                  >
-                    <Tag size={14} />
-                    <span>{label.name}</span>
-                  </button>
-                  {canManagePrograms && (
-                    <button
-                      className="sidebar-label-edit"
-                      type="button"
-                      aria-label={`${label.name} etiketini düzenle`}
-                      title={`${label.name} etiketini düzenle`}
-                      onClick={() => openLabelEditor(label)}
-                    >
-                      <Pencil size={12} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+                  <Plus />
+                </SidebarGroupAction>
+                <CollapsibleContent>
+                  <SidebarGroupContent>
+                    <SidebarMenu className="sidebar-members">
+                      {members.slice(0, 5).map((member) => (
+                        <SidebarMenuItem key={member.id}>
+                          <SidebarMenuButton
+                            className="sidebar-member"
+                            isActive={selectedCreator?.id === member.id}
+                            aria-pressed={selectedCreator?.id === member.id}
+                            onClick={() => selectCalendarUser(member)}
+                          >
+                            <span className="presence-dot" style={{ backgroundColor: member.color }} />
+                            <span>{member.name}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      ))}
+                      {members.length > 5 && (
+                        <SidebarMenuItem>
+                          <SidebarMenuButton
+                            className="sidebar-member more-members"
+                            onClick={() => setActiveView("team")}
+                          >
+                            +{members.length - 5} kişi daha
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </CollapsibleContent>
+              </SidebarGroup>
+            </Collapsible>
+          )}
 
-        <div className="sidebar-spacer" />
-        <div className="sidebar-bottom">
+          {(canViewCalendar || canManagePrograms) && (
+            <Collapsible
+              className="sidebar-collapsible"
+              open={labelsSectionOpen}
+              onOpenChange={(isOpen) => saveSidebarPreference("labels", isOpen)}
+            >
+              <SidebarGroup>
+                <SidebarGroupLabel className="sidebar-section-label">
+                  <CollapsibleTrigger className="sidebar-section-toggle">
+                    <span>ETİKETLER</span>
+                    <ChevronDown className="sidebar-section-chevron" />
+                  </CollapsibleTrigger>
+                </SidebarGroupLabel>
+                {canManagePrograms && (
+                  <SidebarGroupAction
+                    className="tiny-add"
+                    type="button"
+                    aria-label="Yeni etiket ekle"
+                    title="Yeni etiket ekle"
+                    onClick={() => openLabelEditor()}
+                  >
+                    <Plus />
+                  </SidebarGroupAction>
+                )}
+                <CollapsibleContent>
+                  <SidebarGroupContent>
+                    <SidebarMenu className="sidebar-label-list">
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          className="sidebar-label"
+                          isActive={selectedLabelId === null}
+                          aria-pressed={selectedLabelId === null}
+                          aria-label="Tüm programları göster"
+                          onClick={() => selectCalendarLabel(null)}
+                        >
+                          <Tag />
+                          <span>Tüm programlar</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                      {labels.map((label) => (
+                        <SidebarMenuItem className="sidebar-label-row" key={label.id}>
+                          <SidebarMenuButton
+                            className="sidebar-label"
+                            isActive={selectedLabelId === label.id}
+                            aria-pressed={selectedLabelId === label.id}
+                            aria-label={`${label.name} etiketindeki programları göster`}
+                            onClick={() => selectCalendarLabel(label.id)}
+                          >
+                            <Tag />
+                            <span>{label.name}</span>
+                          </SidebarMenuButton>
+                          {canManagePrograms && (
+                            <SidebarMenuAction
+                              className="sidebar-label-edit"
+                              aria-label={`${label.name} etiketini düzenle`}
+                              title={`${label.name} etiketini düzenle`}
+                              onClick={() => openLabelEditor(label)}
+                            >
+                              <Pencil />
+                            </SidebarMenuAction>
+                          )}
+                        </SidebarMenuItem>
+                      ))}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </CollapsibleContent>
+              </SidebarGroup>
+            </Collapsible>
+          )}
+        </SidebarContent>
+
+        <SidebarFooter className="sidebar-footer">
           <div className="profile-card">
             <span className="profile-avatar">{initials(adminName)}</span>
             <span className="profile-copy">
@@ -1288,17 +1396,20 @@ export default function Home() {
               className="profile-menu"
               type="button"
               aria-label="Oturumu kapat"
+              title="Oturumu kapat"
               onClick={() => void signOut()}
             >
-              <MoreHorizontal size={19} />
+              <LogOut size={18} />
             </button>
           </div>
-        </div>
-      </aside>
+        </SidebarFooter>
+      </Sidebar>
 
-      <section className="main-panel">
+      <SidebarInset className="main-panel">
         <header className="topbar">
-          <div className="breadcrumbs">
+          <div className="topbar-leading">
+            <SidebarTrigger className="sidebar-toggle" aria-label="Menüyü aç/kapat" />
+            <div className="breadcrumbs">
             <span>Ajandam</span>
             <span className="breadcrumb-divider">/</span>
             <strong>
@@ -1310,6 +1421,7 @@ export default function Home() {
                     : "Program takvimi"
                 : "Kullanıcılar"}
             </strong>
+            </div>
           </div>
           <div className="topbar-actions">
             {isDemo && <span className="demo-pill"><span /> Demo modu</span>}
@@ -1668,7 +1780,7 @@ export default function Home() {
             <span>Programların ve kullanıcıların tek bir yerde.</span>
           </footer>
         </div>
-      </section>
+      </SidebarInset>
 
       {modal && (
         <div
@@ -2007,6 +2119,6 @@ export default function Home() {
           </section>
         </div>
       )}
-    </main>
+    </SidebarProvider>
   );
 }
