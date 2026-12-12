@@ -2,7 +2,10 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname === "/auth/callback") {
+  const pathname = request.nextUrl.pathname;
+  const isPublicCalendarFeed = /^\/api\/calendar-feed\/[^/]+$/.test(pathname);
+
+  if (pathname === "/auth/callback" || isPublicCalendarFeed) {
     return NextResponse.next({ request });
   }
 
