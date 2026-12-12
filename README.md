@@ -18,8 +18,9 @@ Supabase bilgileri olmadan uygulama örnek verilerle açılır. Program ve kulla
 3. `.env.example` dosyasını `.env.local` adıyla kopyalayıp proje URL'sini, publishable key'i, site adresini ve sunucu tarafında kullanılacak service role key'i ekle. Service role key'i `NEXT_PUBLIC_` ile başlayan bir değişkene koyma.
 4. Geliştirme sunucusunu yeniden başlat.
 5. Supabase Auth URL ayarlarında `NEXT_PUBLIC_SITE_URL` adresini ve `/auth/callback` yönlendirme adresini izin verilen adreslere ekle.
-6. Yönetici hesabı oluştur. Kullanıcılar e-posta daveti alır; davet bağlantısını açıp kendi şifrelerini belirleyerek giriş yaparlar.
-7. Takvim aboneliği için `CALENDAR_FEED_ENCRYPTION_KEY` değişkenine `openssl rand -base64 32` ile oluşturulmuş ayrı bir anahtar ekle.
+6. Supabase Dashboard'da **Authentication > Sign In / Providers > Email** bölümünden **Allow new users to sign up** seçeneğini kapat. Böylece ziyaretçiler kendileri hesap açamaz; kullanıcıları uygulamadaki davet akışıyla ekleyebilirsin.
+7. İlk yönetici hesabı için **Authentication > Users > Add user** yolundan e-posta ve şifre belirleyerek kullanıcı oluştur. Girişte kullanıcı adı olarak bu e-posta adresini, şifre olarak belirlediğin şifreyi kullan. Varsayılan bir kullanıcı adı veya şifre yoktur; şema tetikleyicisi bu hesabı takvim sahibi olarak kaydeder.
+8. Takvim aboneliği için `CALENDAR_FEED_ENCRYPTION_KEY` değişkenine `openssl rand -base64 32` ile oluşturulmuş ayrı bir anahtar ekle.
 
 Yönetici davet sırasında kullanıcıya takvimi görüntüleme, programları yönetme ve kullanıcıları yönetme izinlerini ayrı ayrı verebilir; bu izinler sonradan da değiştirilebilir. Program yönetme yetkisi olan kullanıcılar etiket ekleyebilir, düzenleyebilir, silebilir ve programlara atayabilir. Etiketler sidebar'dan takvim görünümünü filtreler. Programlar oluşturan kullanıcıyı kaydeder; sidebar'da kullanıcı seçilince takvim o kullanıcının eklediği programlara göre süzülür. Bu alanı tutmayan eski programlar mevcut hâliyle korunur. Yetkiler Supabase Row Level Security kurallarıyla sunucu tarafında uygulanır. Takvim programları belirli bir kullanıcıya atanmaz; ilgili kişi alanı serbest metindir.
 
