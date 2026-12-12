@@ -91,12 +91,29 @@ create table if not exists public.programs (
   label_id uuid,
   created_by uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
   constraint program_end_after_start check (end_time > start_time)
 );
 
 alter table public.programs
   add column if not exists label_id uuid,
-  add column if not exists created_by uuid references auth.users (id) on delete set null;
+  add column if not exists created_by uuid references auth.users (id) on delete set null,
+  add column if not exists updated_at timestamptz not null default now();
+
+create table if not exists public.team_calendar_feeds (
+  team_id uuid primary key references public.teams (id) on delete cascade,
+  token_hash text unique,
+  token_ciphertext text,
+  is_active boolean not null default false,
+  created_at timestamptz not null default now(),
+  constraint team_calendar_feeds_active_token_check
+    check (
+      not is_active
+      or (token_hash is not null and token_ciphertext is not null)
+    )
+);
+
+alter table public.team_calendar_feeds enable row level security;
 
 do $$
 begin
@@ -120,6 +137,22 @@ create index if not exists programs_team_date_start_idx
 
 create index if not exists programs_team_creator_date_idx
   on public.programs (team_id, created_by, program_date, start_time);
+
+create or replace function public.set_program_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists set_program_updated_at_before_update on public.programs;
+create trigger set_program_updated_at_before_update
+  before update on public.programs
+  for each row execute procedure public.set_program_updated_at();
 
 create or replace function public.set_program_creator()
 returns trigger

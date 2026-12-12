@@ -19,5 +19,16 @@ Supabase bilgileri olmadan uygulama örnek verilerle açılır. Program ve kulla
 4. Geliştirme sunucusunu yeniden başlat.
 5. Supabase Auth URL ayarlarında `NEXT_PUBLIC_SITE_URL` adresini ve `/auth/callback` yönlendirme adresini izin verilen adreslere ekle.
 6. Yönetici hesabı oluştur. Kullanıcılar e-posta daveti alır; davet bağlantısını açıp kendi şifrelerini belirleyerek giriş yaparlar.
+7. Takvim aboneliği için `CALENDAR_FEED_ENCRYPTION_KEY` değişkenine `openssl rand -base64 32` ile oluşturulmuş ayrı bir anahtar ekle.
 
 Yönetici davet sırasında kullanıcıya takvimi görüntüleme, programları yönetme ve kullanıcıları yönetme izinlerini ayrı ayrı verebilir; bu izinler sonradan da değiştirilebilir. Program yönetme yetkisi olan kullanıcılar etiket ekleyebilir, düzenleyebilir, silebilir ve programlara atayabilir. Etiketler sidebar'dan takvim görünümünü filtreler. Programlar oluşturan kullanıcıyı kaydeder; sidebar'da kullanıcı seçilince takvim o kullanıcının eklediği programlara göre süzülür. Bu alanı tutmayan eski programlar mevcut hâliyle korunur. Yetkiler Supabase Row Level Security kurallarıyla sunucu tarafında uygulanır. Takvim programları belirli bir kullanıcıya atanmaz; ilgili kişi alanı serbest metindir.
+
+## Telefon takvimi aboneliği
+
+Takvim yöneticisi, takvim ekranındaki **Takvime abone ol** düğmesinden ortak salt okunur abonelik bağlantısı oluşturabilir, kopyalayabilir, yenileyebilir veya iptal edebilir. Bağlantıdaki token veritabanında hash olarak doğrulanır ve yöneticilerin bağlantıyı tekrar görüntüleyebilmesi için ayrıca `CALENDAR_FEED_ENCRYPTION_KEY` ile şifrelenmiş biçimde saklanır. Anahtarı yedekle; anahtar değişirse kayıtlı bağlantı çözümlenemeyebilir.
+
+Bağlantıyı iPhone'da Ayarlar > Takvim > Hesaplar > Hesap Ekle > Diğer > Takvim Aboneliği Ekle yoluyla; Android'de ise abonelik URL'si destekleyen takvim uygulamasında ekleyebilirsin. Program saatleri `Europe/Istanbul` saat dilimine göre yayınlanır. Telefon takvimleri güncellemeleri kendi yenileme sıklıklarına göre alır; anlık yenileme garanti edilmez. Bağlantıya sahip olan herkes takvimi görüntüleyebilir; bağlantıyı yenilemek veya iptal etmek eski URL'yi geçersiz kılar.
+
+## Uygulamayı telefona kurma
+
+Ajandam, web manifesti ve ana ekran ikonlarıyla PWA olarak kurulabilir. Uygulamayı HTTPS üzerinden aç; Android'de tarayıcı menüsünden **Uygulamayı yükle** veya **Ana ekrana ekle** seçeneğini, iPhone'da Safari paylaş menüsünden **Ana Ekrana Ekle** seçeneğini kullan. Uygulama şu anda çevrimdışı takvim verisi sunmaz.

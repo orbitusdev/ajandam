@@ -7,6 +7,8 @@ import {
   Check,
   ChevronDown,
   Clock3,
+  Copy,
+  Link2,
   LogOut,
   Pencil,
   Plus,
@@ -398,7 +400,7 @@ export default function Home() {
   const [todayDateKey, setTodayDateKey] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<
-    "invite" | "permissions" | "program" | "label" | null
+    "invite" | "permissions" | "program" | "label" | "feed" | null
   >(null);
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
   const [selectedProgram, setSelectedProgram] = useState<CalendarProgram | null>(
@@ -421,6 +423,11 @@ export default function Home() {
   const [permissionForm, setPermissionForm] =
     useState<Permissions>(defaultInvitePermissions);
   const [isSaving, setIsSaving] = useState(false);
+  const [feedLoading, setFeedLoading] = useState(false);
+  const [feedEnabled, setFeedEnabled] = useState(false);
+  const [feedUrl, setFeedUrl] = useState<string | null>(null);
+  const [feedCopied, setFeedCopied] = useState(false);
+  const [feedError, setFeedError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     initialData.error,
   );
@@ -433,6 +440,101 @@ export default function Home() {
   const canManagePrograms =
     isDemo || currentPermissions.can_manage_programs;
   const canManageTeam = isDemo || currentPermissions.can_manage_team;
+
+  async function openCalendarFeed() {
+    setModal("feed");
+    setFeedLoading(true);
+    setFeedEnabled(false);
+    setFeedCopied(false);
+    setFeedError(null);
+    setFeedUrl(null);
+
+    try {
+      const response = await fetch("/api/calendar-feed");
+      const result = (await response.json()) as {
+        enabled?: boolean;
+        feedUrl?: string | null;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Takvim bağlantısı yüklenemedi.");
+      }
+
+      setFeedEnabled(Boolean(result.enabled));
+      setFeedUrl(result.feedUrl ?? null);
+    } catch (error) {
+      setFeedError(
+        error instanceof Error ? error.message : "Takvim bağlantısı yüklenemedi.",
+      );
+    } finally {
+      setFeedLoading(false);
+    }
+  }
+
+  async function createCalendarFeedLink() {
+    setIsSaving(true);
+    setFeedCopied(false);
+    setFeedError(null);
+
+    try {
+      const response = await fetch("/api/calendar-feed", { method: "POST" });
+      const result = (await response.json()) as {
+        enabled?: boolean;
+        feedUrl?: string | null;
+        error?: string;
+      };
+      if (!response.ok || !result.feedUrl) {
+        throw new Error(result.error ?? "Takvim bağlantısı oluşturulamadı.");
+      }
+
+      setFeedEnabled(true);
+      setFeedUrl(result.feedUrl);
+    } catch (error) {
+      setFeedError(
+        error instanceof Error ? error.message : "Takvim bağlantısı oluşturulamadı.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function revokeCalendarFeedLink() {
+    setIsSaving(true);
+    setFeedCopied(false);
+    setFeedError(null);
+
+    try {
+      const response = await fetch("/api/calendar-feed", { method: "DELETE" });
+      const result = (await response.json()) as {
+        enabled?: boolean;
+        feedUrl?: string | null;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Takvim bağlantısı iptal edilemedi.");
+      }
+
+      setFeedEnabled(false);
+      setFeedUrl(null);
+    } catch (error) {
+      setFeedError(
+        error instanceof Error ? error.message : "Takvim bağlantısı iptal edilemedi.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function copyCalendarFeedLink() {
+    if (!feedUrl) return;
+    try {
+      await navigator.clipboard.writeText(feedUrl);
+      setFeedCopied(true);
+      setFeedError(null);
+    } catch {
+      setFeedError("Bağlantı panoya kopyalanamadı. URL'yi seçip kopyalayabilirsin.");
+    }
+  }
 
   useEffect(() => {
     startTransition(() => {
@@ -1425,6 +1527,15 @@ export default function Home() {
           </div>
           <div className="topbar-actions">
             {isDemo && <span className="demo-pill"><span /> Demo modu</span>}
+            {!isDemo && activeView === "calendar" && canManageTeam && (
+              <Button
+                variant="outline"
+                className="invite-button"
+                onClick={() => void openCalendarFeed()}
+              >
+                <Link2 size={16} /> Takvime abone ol
+              </Button>
+            )}
             {activeView === "calendar" && canManagePrograms && (
               <Button
                 variant="outline"
@@ -1803,7 +1914,9 @@ export default function Home() {
                     ? "TAKVİM"
                     : modal === "label"
                       ? "ETİKET YÖNETİMİ"
-                      : "KULLANICI YÖNETİMİ"}
+                      : modal === "feed"
+                        ? "TAKVİM PAYLAŞIMI"
+                        : "KULLANICI YÖNETİMİ"}
                 </span>
                 <h2 id="modal-title">
                   {modal === "program"
@@ -1814,6 +1927,8 @@ export default function Home() {
                       ? selectedLabel
                         ? "Etiketi düzenle"
                         : "Yeni etiket ekle"
+                      : modal === "feed"
+                        ? "Takvim abonelik bağlantısı"
                       : modal === "permissions"
                         ? "Kullanıcı yetkilerini düzenle"
                         : "Kullanıcı davet et"}
@@ -2051,6 +2166,72 @@ export default function Home() {
                   </Button>
                 </div>
               </form>
+            ) : modal === "feed" ? (
+              <div className="modal-form">
+                <div className="form-note">
+                  <CalendarDays size={16} />
+                  <span>
+                    Bu özel bağlantı tüm programları salt okunur olarak paylaşır.
+                    Telefon takvimleri yeni değişiklikleri kendi yenileme sıklığında alır.
+                    Bağlantıyı yenilemek eski URL&apos;yi geçersiz kılar.
+                  </span>
+                </div>
+                {feedLoading ? (
+                  <p className="feed-status" role="status">Bağlantı durumu yükleniyor...</p>
+                ) : feedEnabled && feedUrl ? (
+                  <>
+                    <label>
+                      Abonelik URL&apos;si
+                      <input readOnly value={feedUrl} onFocus={(event) => event.currentTarget.select()} />
+                    </label>
+                    <p className="feed-status">
+                      Saat dilimi: Europe/Istanbul. Bu bağlantıya sahip olan herkes takvimi görebilir.
+                    </p>
+                    {feedCopied && (
+                      <p className="feed-status" role="status">
+                        Bağlantı panoya kopyalandı.
+                      </p>
+                    )}
+                  </>
+                ) : !feedError ? (
+                  <p className="feed-status">Henüz etkin bir abonelik bağlantısı yok.</p>
+                ) : null}
+                {feedError && <p className="form-error" role="alert">{feedError}</p>}
+                <div className="modal-actions">
+                  {feedEnabled && feedUrl && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void revokeCalendarFeedLink()}
+                        disabled={isSaving || feedLoading || (Boolean(feedError) && !feedUrl)}
+                      >
+                        Bağlantıyı iptal et
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void copyCalendarFeedLink()}
+                        disabled={isSaving || feedLoading}
+                      >
+                        <Copy size={15} /> Kopyala
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    className="primary-action"
+                    onClick={() => void createCalendarFeedLink()}
+                    disabled={isSaving || feedLoading}
+                  >
+                    {isSaving
+                      ? "Hazırlanıyor..."
+                      : feedEnabled
+                        ? "Bağlantıyı yenile"
+                        : "Bağlantı oluştur"}
+                  </Button>
+                </div>
+              </div>
             ) : (
               <form
                 className="modal-form"
