@@ -5,7 +5,11 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isPublicCalendarFeed = /^\/api\/calendar-feed\/[^/]+$/.test(pathname);
 
-  if (pathname === "/auth/callback" || isPublicCalendarFeed) {
+  if (
+    pathname === "/auth/callback" ||
+    pathname === "/manifest.webmanifest" ||
+    isPublicCalendarFeed
+  ) {
     return NextResponse.next({ request });
   }
 
