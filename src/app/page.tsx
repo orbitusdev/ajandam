@@ -2123,8 +2123,16 @@ export default function Home() {
           )}
 
           <footer className="app-footer">
-            <span>Ajandam</span>
-            <span>Programların ve kullanıcıların tek bir yerde.</span>
+            <span></span>
+            <span>      
+              <a
+                    className="auth-caption"
+                    href="https://orbitus.dev"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Orbitus.dev tarafından geliştirildi
+                  </a></span>
           </footer>
         </div>
       </SidebarInset>
